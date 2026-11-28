@@ -5,7 +5,7 @@ cd "${0:A:h}"
 
 APP=build/ScrollFlip.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
   Sources/main.swift -o "$APP/Contents/MacOS/ScrollFlip.arm64"
@@ -13,6 +13,10 @@ swiftc -O -swift-version 5 -target x86_64-apple-macos13.0 \
   Sources/main.swift -o "$APP/Contents/MacOS/ScrollFlip.x86_64"
 lipo -create "$APP/Contents/MacOS/ScrollFlip."{arm64,x86_64} -output "$APP/Contents/MacOS/ScrollFlip"
 rm "$APP/Contents/MacOS/ScrollFlip."{arm64,x86_64}
+
+swift tools/make_icon.swift build/AppIcon.iconset >/dev/null
+iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf build/AppIcon.iconset
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -23,6 +27,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key><string>ScrollFlip</string>
   <key>CFBundleIdentifier</key><string>dev.local.ScrollFlip</string>
   <key>CFBundleExecutable</key><string>ScrollFlip</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>NSHighResolutionCapable</key><true/>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -42,6 +48,7 @@ if [[ "${1:-}" == "install" ]]; then
   pkill -x ScrollFlip 2>/dev/null || true
   rm -rf /Applications/ScrollFlip.app
   cp -R "$APP" /Applications/
+  touch /Applications/ScrollFlip.app   # makes Finder and System Settings pick up the new icon
   open /Applications/ScrollFlip.app
   echo "Installed and launched /Applications/ScrollFlip.app"
 fi
