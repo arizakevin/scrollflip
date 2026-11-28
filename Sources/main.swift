@@ -1,0 +1,267 @@
+// ScrollFlip — menu bar toggle for natural scrolling, with an optional
+// "smart" mode that keeps natural scrolling on the trackpad and Magic Mouse
+// while regular mouse wheels scroll the traditional way.
+//
+// Left-click the menu bar icon: toggle natural scrolling.
+// Right-click (or Control/Option-click): open the menu.
+
+import AppKit
+import ApplicationServices
+import ServiceManagement
+
+// MARK: - System natural-scroll setting
+
+/// Reads and writes the system-wide "Natural scrolling" setting.
+/// Uses the same private function System Settings calls, so the change
+/// applies immediately, and also writes the preference so it persists.
+enum NaturalScroll {
+    private typealias Setter = @convention(c) (Bool) -> Void
+    private typealias Getter = @convention(c) () -> Bool
+
+    private static let key = "com.apple.swipescrolldirection" as CFString
+    private static let handle = dlopen(
+        "/System/Library/PrivateFrameworks/PreferencePanesSupport.framework/PreferencePanesSupport",
+        RTLD_LAZY)
+    private static let setter: Setter? = handle
+        .flatMap { dlsym($0, "setSwipeScrollDirection") }
+        .map { unsafeBitCast($0, to: Setter.self) }
+    private static let getter: Getter? = handle
+        .flatMap { dlsym($0, "swipeScrollDirection") }
+        .map { unsafeBitCast($0, to: Getter.self) }
+
+    static let changedNotification = Notification.Name("SwipeScrollDirectionDidChangeNotification")
+
+    static var isEnabled: Bool {
+        if let getter { return getter() }
+        CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
+        return (CFPreferencesCopyAppValue(key, kCFPreferencesAnyApplication) as? Bool) ?? true
+    }
+
+    static func set(_ enabled: Bool) {
+        setter?(enabled)
+        CFPreferencesSetValue(key, enabled as CFBoolean, kCFPreferencesAnyApplication,
+                              kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        DistributedNotificationCenter.default().postNotificationName(
+            changedNotification, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+}
+
+// MARK: - Scroll event tap (smart mode)
+
+/// State read from the event-tap callback. The tap runs on the main run loop,
+/// so everything here is only touched from the main thread.
+enum TapState {
+    static var reverseMouseWheels = false
+    static var naturalEnabled = true
+    static var port: CFMachPort?
+}
+
+/// Trackpads and the Magic Mouse send *continuous* scroll events; ordinary
+/// mouse wheels send discrete, line-based ones. When natural scrolling is on,
+/// flip only the discrete events so wheels scroll the traditional way.
+private let scrollCallback: CGEventTapCallBack = { _, type, event, _ in
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if let port = TapState.port { CGEvent.tapEnable(tap: port, enable: true) }
+        return Unmanaged.passUnretained(event)
+    }
+    guard type == .scrollWheel,
+          TapState.reverseMouseWheels,
+          TapState.naturalEnabled,
+          event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0
+    else { return Unmanaged.passUnretained(event) }
+
+    let intFields: [CGEventField] = [
+        .scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2,
+        .scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2,
+    ]
+    let fixedFields: [CGEventField] = [
+        .scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2,
+    ]
+    // Read everything first: setting one field can recompute the others.
+    let ints = intFields.map { event.getIntegerValueField($0) }
+    let fixeds = fixedFields.map { event.getDoubleValueField($0) }
+    for (field, value) in zip(intFields, ints) { event.setIntegerValueField(field, value: -value) }
+    for (field, value) in zip(fixedFields, fixeds) { event.setDoubleValueField(field, value: -value) }
+    return Unmanaged.passUnretained(event)
+}
+
+enum ScrollTap {
+    static var isRunning: Bool { TapState.port != nil }
+
+    /// Returns false when the app lacks Accessibility permission.
+    @discardableResult
+    static func start() -> Bool {
+        if isRunning { return true }
+        let mask = CGEventMask(1 << CGEventType.scrollWheel.rawValue)
+        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
+                                           options: .defaultTap, eventsOfInterest: mask,
+                                           callback: scrollCallback, userInfo: nil)
+        else { return false }
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: port, enable: true)
+        TapState.port = port
+        return true
+    }
+}
+
+// MARK: - App
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let menu = NSMenu()
+    private var retryTimer: Timer?
+    private let smartKey = "reverseMouseWheels"
+
+    private var smartMode: Bool {
+        get { UserDefaults.standard.object(forKey: smartKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: smartKey) }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        menu.delegate = self
+        if let button = statusItem.button {
+            button.target = self
+            button.action = #selector(statusItemClicked)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(refresh), name: NaturalScroll.changedNotification, object: nil)
+        // Cheap safety net in case a change arrives without the notification.
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
+
+        applySmartMode(prompt: true)
+        refresh()
+    }
+
+    // MARK: Clicks
+
+    @objc private func statusItemClicked() {
+        let event = NSApp.currentEvent
+        let wantsMenu = event?.type == .rightMouseUp
+            || event?.modifierFlags.contains(.control) == true
+            || event?.modifierFlags.contains(.option) == true
+        if wantsMenu {
+            statusItem.menu = menu
+            statusItem.button?.performClick(nil)
+            statusItem.menu = nil
+        } else {
+            toggleNatural()
+        }
+    }
+
+    @objc private func toggleNatural() {
+        NaturalScroll.set(!NaturalScroll.isEnabled)
+        refresh()
+    }
+
+    @objc private func toggleSmartMode() {
+        smartMode.toggle()
+        applySmartMode(prompt: true)
+        refresh()
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled { try service.unregister() } else { try service.register() }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t change Launch at Login"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    @objc private func openAccessibilitySettings() {
+        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: Smart mode
+
+    private func applySmartMode(prompt: Bool) {
+        TapState.reverseMouseWheels = smartMode
+        guard smartMode, !ScrollTap.isRunning else { return }
+        if ScrollTap.start() { return }
+        if prompt {
+            AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        }
+        // Keep trying until the user grants Accessibility access.
+        retryTimer?.invalidate()
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            if ScrollTap.start() {
+                timer.invalidate()
+                self?.refresh()
+            }
+        }
+    }
+
+    // MARK: UI
+
+    @objc private func refresh() {
+        let natural = NaturalScroll.isEnabled
+        TapState.naturalEnabled = natural
+
+        let needsPermission = smartMode && !ScrollTap.isRunning
+        let symbol = natural ? "arrow.up.and.down.circle.fill" : "arrow.up.and.down.circle"
+        let image = NSImage(systemSymbolName: needsPermission ? "exclamationmark.circle" : symbol,
+                            accessibilityDescription: "Natural scrolling")
+        image?.isTemplate = true
+        statusItem.button?.image = image
+
+        var tip = "Natural scrolling: \(natural ? "On" : "Off")"
+        if smartMode && natural { tip += " (mouse wheels: traditional)" }
+        if needsPermission { tip += "\nNeeds Accessibility access for mouse wheels" }
+        statusItem.button?.toolTip = tip + "\nClick to toggle · Right-click for menu"
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        refresh()
+        menu.removeAllItems()
+
+        let natural = NSMenuItem(title: "Natural Scrolling", action: #selector(toggleNatural), keyEquivalent: "")
+        natural.state = NaturalScroll.isEnabled ? .on : .off
+        natural.target = self
+        menu.addItem(natural)
+
+        let smart = NSMenuItem(title: "Traditional Scrolling for Mouse Wheels",
+                               action: #selector(toggleSmartMode), keyEquivalent: "")
+        smart.state = smartMode ? .on : .off
+        smart.target = self
+        smart.toolTip = "Trackpad and Magic Mouse keep natural scrolling; other mice scroll the traditional way."
+        menu.addItem(smart)
+
+        if smartMode && !ScrollTap.isRunning {
+            let grant = NSMenuItem(title: "Grant Accessibility Access…",
+                                   action: #selector(openAccessibilitySettings), keyEquivalent: "")
+            grant.target = self
+            menu.addItem(grant)
+        }
+
+        menu.addItem(.separator())
+
+        let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        login.target = self
+        menu.addItem(login)
+
+        let hint = NSMenuItem(title: "Click the icon to toggle natural scrolling", action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        menu.addItem(hint)
+
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit ScrollFlip", action: #selector(NSApplication.terminate(_:)),
+                                keyEquivalent: "q"))
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

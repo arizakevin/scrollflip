@@ -1,0 +1,47 @@
+#!/bin/zsh
+# Builds ScrollFlip.app. Pass "install" to copy it to /Applications and launch it.
+set -euo pipefail
+cd "${0:A:h}"
+
+APP=build/ScrollFlip.app
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS"
+
+swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
+  Sources/main.swift -o "$APP/Contents/MacOS/ScrollFlip.arm64"
+swiftc -O -swift-version 5 -target x86_64-apple-macos13.0 \
+  Sources/main.swift -o "$APP/Contents/MacOS/ScrollFlip.x86_64"
+lipo -create "$APP/Contents/MacOS/ScrollFlip."{arm64,x86_64} -output "$APP/Contents/MacOS/ScrollFlip"
+rm "$APP/Contents/MacOS/ScrollFlip."{arm64,x86_64}
+
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>ScrollFlip</string>
+  <key>CFBundleDisplayName</key><string>ScrollFlip</string>
+  <key>CFBundleIdentifier</key><string>dev.local.ScrollFlip</string>
+  <key>CFBundleExecutable</key><string>ScrollFlip</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+</dict>
+</plist>
+PLIST
+
+# A stable signing identity keeps the Accessibility grant across rebuilds;
+# an ad-hoc signature would make macOS ask again after every build.
+IDENTITY=$(security find-identity -p codesigning -v | awk -F'"' '/Apple Development/ {print $2; exit}')
+codesign --force --sign "${IDENTITY:--}" "$APP"
+echo "Built $APP (signed with ${IDENTITY:-ad-hoc})"
+
+if [[ "${1:-}" == "install" ]]; then
+  pkill -x ScrollFlip 2>/dev/null || true
+  rm -rf /Applications/ScrollFlip.app
+  cp -R "$APP" /Applications/
+  open /Applications/ScrollFlip.app
+  echo "Installed and launched /Applications/ScrollFlip.app"
+fi
