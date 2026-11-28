@@ -49,6 +49,9 @@ if [[ "${1:-}" == "install" ]]; then
   rm -rf /Applications/ScrollFlip.app
   cp -R "$APP" /Applications/
   touch /Applications/ScrollFlip.app   # makes Finder and System Settings pick up the new icon
+  # Drop the build copy so Spotlight, Launch Services and Login Items only see the installed one.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
+  rm -rf build
   open /Applications/ScrollFlip.app
   echo "Installed and launched /Applications/ScrollFlip.app"
 fi
