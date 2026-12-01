@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let menu = NSMenu()
     private var retryTimer: Timer?
     private let smartKey = "reverseMouseWheels"
+    private let promptedKey = "accessibilityPrompted"
 
     private var smartMode: Bool {
         get { UserDefaults.standard.object(forKey: smartKey) as? Bool ?? true }
@@ -140,7 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Cheap safety net in case a change arrives without the notification.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
 
-        applySmartMode(prompt: true)
+        // Ask for Accessibility on the first launch only; later the icon and menu show it is missing.
+        applySmartMode(prompt: !UserDefaults.standard.bool(forKey: promptedKey))
         refresh()
     }
 
@@ -197,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard smartMode, !ScrollTap.isRunning else { return }
         if ScrollTap.start() { return }
         if prompt {
+            UserDefaults.standard.set(true, forKey: promptedKey)
             AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
         // Keep trying until the user grants Accessibility access.
