@@ -120,6 +120,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // One copy at a time: two event taps would each flip mouse wheels and cancel out.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id)
+               .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated }) {
+            NSApp.terminate(nil)
+            return
+        }
+
         menu.delegate = self
         if let button = statusItem.button {
             button.target = self
