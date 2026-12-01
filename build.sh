@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds ScrollFlip.app. Pass "install" to copy it to /Applications and launch it.
+# Builds ScrollFlip.app. Pass "install" to copy it to /Applications (it does not open it).
 set -euo pipefail
 cd "${0:A:h}"
 
@@ -52,6 +52,7 @@ if [[ "${1:-}" == "install" ]]; then
   # Drop the build copy so Spotlight, Launch Services and Login Items only see the installed one.
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
   rm -rf build
-  open /Applications/ScrollFlip.app
-  echo "Installed and launched /Applications/ScrollFlip.app"
+  # Not opened here: an app started from a script or agent shell can get its menu-bar icon
+  # blocked by Control Center. Open it from Finder or Spotlight.
+  echo "Installed /Applications/ScrollFlip.app. Open it from Finder or Spotlight."
 fi

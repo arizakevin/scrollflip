@@ -20,7 +20,9 @@ A macOS menu bar app that switches natural scrolling with one click. It can also
 
 ```bash
 ./build.sh            # builds build/ScrollFlip.app
-./build.sh install    # also copies it to /Applications and relaunches it
+./build.sh install    # also replaces the copy in /Applications (quits the running one)
 ```
+
+After installing, open ScrollFlip from Finder or Spotlight, not from a terminal: an app started from a script can have its menu-bar icon blocked by Control Center.
 
 Needs the Xcode command line tools. The script signs with the first "Apple Development" identity in the keychain, so the Accessibility permission survives rebuilds; without one it signs ad-hoc and macOS asks again after every build.
