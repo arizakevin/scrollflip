@@ -16,6 +16,16 @@ A macOS menu bar app that switches natural scrolling with one click. It can also
 - macOS has a single setting for all devices. For mouse wheels, an event tap reverses scroll events that are not *continuous*. Trackpads and the Magic Mouse send continuous events; ordinary mouse wheels send stepped ones.
 - Limits: mice with smooth scrolling turned on (for example Logitech mice via Logi Options+) send continuous events and are treated like a trackpad. A future macOS release could remove the private function.
 
+## Logs
+
+```bash
+/usr/bin/log show --last 1h --predicate 'subsystem == "dev.local.ScrollFlip"'
+```
+
+## Scope
+
+ScrollFlip is one switch, so it deliberately skips most of the shared [App patterns](../README.md#app-patterns): no setup window, no Settings window and no global shortcut. The right-click menu holds every option. It does follow the rest: one running copy, Accessibility asked for once (on first launch or when the mouse-wheel option is turned on), `.notice` logging, and the install script.
+
 ## Build
 
 ```bash
