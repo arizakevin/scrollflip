@@ -8,6 +8,10 @@
 import AppKit
 import ApplicationServices
 import ServiceManagement
+import os
+
+/// `.notice` so the lines are kept; read with `/usr/bin/log show --predicate 'subsystem == "dev.local.ScrollFlip"'`.
+let logger = Logger(subsystem: "dev.local.ScrollFlip", category: "app")
 
 // MARK: - System natural-scroll setting
 
@@ -102,6 +106,7 @@ enum ScrollTap {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
         TapState.port = port
+        logger.notice("Scroll tap started: mouse wheels scroll the traditional way")
         return true
     }
 }
@@ -125,9 +130,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let id = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: id)
                .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated }) {
+            logger.notice("Another copy is running; quitting")
             NSApp.terminate(nil)
             return
         }
+        logger.notice("Launched; natural scrolling \(NaturalScroll.isEnabled ? "on" : "off", privacy: .public), mouse-wheel reversal \(self.smartMode ? "on" : "off", privacy: .public)")
 
         menu.delegate = self
         if let button = statusItem.button {
@@ -163,12 +170,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleNatural() {
-        NaturalScroll.set(!NaturalScroll.isEnabled)
+        let enabled = !NaturalScroll.isEnabled
+        NaturalScroll.set(enabled)
+        logger.notice("Natural scrolling turned \(enabled ? "on" : "off", privacy: .public)")
         refresh()
     }
 
     @objc private func toggleSmartMode() {
         smartMode.toggle()
+        logger.notice("Mouse-wheel reversal turned \(self.smartMode ? "on" : "off", privacy: .public)")
         applySmartMode(prompt: true)
         refresh()
     }
@@ -202,10 +212,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             UserDefaults.standard.set(true, forKey: promptedKey)
             AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
+        logger.notice("Waiting for Accessibility access to reverse mouse wheels")
         // Keep trying until the user grants Accessibility access.
         retryTimer?.invalidate()
         retryTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
             if ScrollTap.start() {
+                logger.notice("Accessibility access granted")
                 timer.invalidate()
                 self?.refresh()
             }
