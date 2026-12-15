@@ -141,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         logger.notice("Launched; natural scrolling \(NaturalScroll.isEnabled ? "on" : "off", privacy: .public), mouse-wheel reversal \(self.smartMode ? "on" : "off", privacy: .public)")
 
+        installMainMenu()
         menu.delegate = self
         if let button = statusItem.button {
             button.target = self
@@ -224,11 +225,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             window.title = "About ScrollFlip"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
+            window.delegate = self
             window.center()
             aboutWindow = window
         }
-        NSApp.activate(ignoringOtherApps: true)
-        aboutWindow?.makeKeyAndOrderFront(nil)
+        bringForward(aboutWindow)
     }
 
     @objc private func openAccessibilitySettings() {
@@ -261,18 +262,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         updateWelcome()
         welcomeTimer?.invalidate()
         welcomeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.updateWelcome() }
+        bringForward(welcomeWindow)
+    }
+
+    /// The Dock icon shows while a window is open, so a window behind System Settings can be found again.
+    private func bringForward(_ window: NSWindow?) {
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        welcomeWindow?.makeKeyAndOrderFront(nil)
+        window?.makeKeyAndOrderFront(nil)
     }
 
     private func updateWelcome() {
-        welcomeModel.accessibilityGranted = AXIsProcessTrusted()
+        let granted = AXIsProcessTrusted()
+        // System Settings is in front at this point: come back to show the green tick and the Done button.
+        if granted, !welcomeModel.accessibilityGranted, welcomeWindow?.isVisible == true { bringForward(welcomeWindow) }
+        welcomeModel.accessibilityGranted = granted
         welcomeModel.launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     func windowWillClose(_ notification: Notification) {
-        welcomeTimer?.invalidate()
-        UserDefaults.standard.set(true, forKey: welcomedKey)
+        if notification.object as? NSWindow === welcomeWindow {
+            welcomeTimer?.invalidate()
+            UserDefaults.standard.set(true, forKey: welcomedKey)
+        }
+        // The closing window still counts as visible here, so look once it is gone.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.welcomeWindow?.isVisible != true, self.aboutWindow?.isVisible != true else { return }
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    /// The menu bar while a window is open, and the usual keys: ⌘W, ⌘H and ⌘Q.
+    private func installMainMenu() {
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About ScrollFlip", action: #selector(showAbout), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide ScrollFlip", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit ScrollFlip", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let mainMenu = NSMenu()
+        for submenu in [appMenu, windowMenu] {
+            let item = NSMenuItem()
+            item.submenu = submenu
+            mainMenu.addItem(item)
+        }
+        NSApp.mainMenu = mainMenu
     }
 
     // MARK: Smart mode

@@ -7,7 +7,11 @@ enum About {
     static let name = "ScrollFlip"
     static let repository = "https://github.com/arizakevin/scrollflip"
     static let website = "https://www.chelonelabs.xyz/tools/scrollflip"
-    static let thanks = "If ScrollFlip settled things between your mouse and your trackpad, you can buy me a chocolate. It helps me keep these little tools free."
+    static var thanks: String {
+        // On macOS 13 a grouped form cuts off a row with several lines of text, so it gets one line.
+        guard #available(macOS 14, *) else { return "If ScrollFlip helped you, you can buy me a chocolate." }
+        return "If ScrollFlip settled things between your mouse and your trackpad, you can buy me a chocolate. It helps me keep these little tools free."
+    }
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }

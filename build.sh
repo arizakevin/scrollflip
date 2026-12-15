@@ -23,6 +23,10 @@ else
   BINARY=.build/release/ScrollFlip
 fi
 cp "$BINARY" "$APP/Contents/MacOS/ScrollFlip"
+# SwiftPM marks the app as built with the macOS 13 SDK, and macOS then draws it with that version's look and layout
+# bugs (the About text was cut off). This writes the SDK it was really built with.
+xcrun vtool -set-build-version macos 13.0 "$(xcrun --sdk macosx --show-sdk-version)" -replace \
+  -output "$APP/Contents/MacOS/ScrollFlip" "$APP/Contents/MacOS/ScrollFlip" 2>/dev/null
 
 swift tools/make_icon.swift build/AppIcon.iconset >/dev/null
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
