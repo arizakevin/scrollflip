@@ -9,7 +9,7 @@
 ## Logs
 
 ```bash
-/usr/bin/log show --last 1h --predicate 'subsystem == "dev.local.ScrollFlip"'
+/usr/bin/log show --last 1h --predicate 'subsystem == "com.chelonelabs.scrollflip"'
 ```
 
 ## Building
@@ -17,3 +17,7 @@
 After installing, open ScrollFlip from Finder or Spotlight, not from a terminal: an app started from a script can have its menu-bar icon blocked by Control Center.
 
 Needs the Xcode command line tools. The script signs with the first "Apple Development" identity in the keychain, so the Accessibility permission survives rebuilds; without one it signs ad-hoc and macOS asks again after every build.
+
+## Releasing
+
+`./build.sh release` signs with the Developer ID certificate, sends the app to Apple for notarization and writes `build/ScrollFlip.zip`. It needs a `notarytool` keychain profile named `chelonelabs-notary`. Raise `VERSION` and `BUILD` at the top of the script first.

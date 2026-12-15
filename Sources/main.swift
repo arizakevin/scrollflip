@@ -8,10 +8,11 @@
 import AppKit
 import ApplicationServices
 import ServiceManagement
+import SwiftUI
 import os
 
-/// `.notice` so the lines are kept; read with `/usr/bin/log show --predicate 'subsystem == "dev.local.ScrollFlip"'`.
-let logger = Logger(subsystem: "dev.local.ScrollFlip", category: "app")
+/// `.notice` so the lines are kept; read with `/usr/bin/log show --predicate 'subsystem == "com.chelonelabs.scrollflip"'`.
+let logger = Logger(subsystem: "com.chelonelabs.scrollflip", category: "app")
 
 // MARK: - System natural-scroll setting
 
@@ -113,12 +114,15 @@ enum ScrollTap {
 
 // MARK: - App
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
     private var retryTimer: Timer?
+    private let welcomeModel = WelcomeModel()
+    private var welcomeWindow: NSWindow?
+    private var welcomeTimer: Timer?
     private let smartKey = "reverseMouseWheels"
-    private let promptedKey = "accessibilityPrompted"
+    private let welcomedKey = "welcomeShown"
 
     private var smartMode: Bool {
         get { UserDefaults.standard.object(forKey: smartKey) as? Bool ?? true }
@@ -148,9 +152,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Cheap safety net in case a change arrives without the notification.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
 
-        // Ask for Accessibility on the first launch only; later the icon and menu show it is missing.
-        applySmartMode(prompt: !UserDefaults.standard.bool(forKey: promptedKey))
+        // The welcome window explains Accessibility before macOS asks; later the icon and menu show it is missing.
+        applySmartMode(prompt: false)
         refresh()
+        if !UserDefaults.standard.bool(forKey: welcomedKey) { showWelcome() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showWelcome()
+        return false
     }
 
     // MARK: Clicks
@@ -184,9 +194,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleLaunchAtLogin() {
-        let service = SMAppService.mainApp
+        setLaunchAtLogin(SMAppService.mainApp.status != .enabled)
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
         do {
-            if service.status == .enabled { try service.unregister() } else { try service.register() }
+            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
             let alert = NSAlert()
             alert.messageText = "Couldn’t change Launch at Login"
@@ -199,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ("Star ScrollFlip on GitHub", "https://github.com/arizakevin/scrollflip"),
         ("Sponsor on GitHub", "https://github.com/sponsors/arizakevin"),
         ("Support My Work on Ko-fi", "https://ko-fi.com/kevinariza"),
+        ("Report a Problem", "https://github.com/arizakevin/scrollflip/issues"),
     ]
 
     @objc private func openSupportLink(_ sender: NSMenuItem) {
@@ -212,6 +226,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // MARK: Welcome window
+
+    private func showWelcome() {
+        if welcomeWindow == nil {
+            welcomeModel.requestAccessibility = { [weak self] in self?.openAccessibilitySettings() }
+            welcomeModel.setLaunchAtLogin = { [weak self] in
+                self?.setLaunchAtLogin($0)
+                self?.updateWelcome()
+            }
+            welcomeModel.done = { [weak self] in self?.welcomeWindow?.close() }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(model: welcomeModel)))
+            window.title = "Welcome to ScrollFlip"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            welcomeWindow = window
+        }
+        updateWelcome()
+        welcomeTimer?.invalidate()
+        welcomeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.updateWelcome() }
+        NSApp.activate(ignoringOtherApps: true)
+        welcomeWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func updateWelcome() {
+        welcomeModel.accessibilityGranted = AXIsProcessTrusted()
+        welcomeModel.launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        welcomeTimer?.invalidate()
+        UserDefaults.standard.set(true, forKey: welcomedKey)
+    }
+
     // MARK: Smart mode
 
     private func applySmartMode(prompt: Bool) {
@@ -219,7 +270,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard smartMode, !ScrollTap.isRunning else { return }
         if ScrollTap.start() { return }
         if prompt {
-            UserDefaults.standard.set(true, forKey: promptedKey)
             AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
         logger.notice("Waiting for Accessibility access to reverse mouse wheels")
