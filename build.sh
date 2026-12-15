@@ -2,26 +2,44 @@
 # Builds ScrollFlip.app.
 #   ./build.sh           build only
 #   ./build.sh install   also copy it to /Applications (it does not open it)
-#   ./build.sh release   sign with Developer ID, notarize, and write build/ScrollFlip.zip and the Homebrew cask
+#   ./build.sh release   sign with Developer ID, notarize, and write build/ScrollFlip.zip, the update feed and the Homebrew cask
 set -euo pipefail
 cd "${0:A:h}"
 
 VERSION=1.0.0
 BUILD=1
 APP=build/ScrollFlip.app
+RELEASE=0
+[[ "${1:-}" == "release" ]] && RELEASE=1
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
-  Sources/*.swift -o "$APP/Contents/MacOS/ScrollFlip.arm64"
-swiftc -O -swift-version 5 -target x86_64-apple-macos13.0 \
-  Sources/*.swift -o "$APP/Contents/MacOS/ScrollFlip.x86_64"
-lipo -create "$APP/Contents/MacOS/ScrollFlip."{arm64,x86_64} -output "$APP/Contents/MacOS/ScrollFlip"
-rm "$APP/Contents/MacOS/ScrollFlip."{arm64,x86_64}
+if (( RELEASE )); then
+  # Apple silicon and Intel; this needs Xcode, not only the command line tools.
+  swift build -c release --arch arm64 --arch x86_64
+  BINARY="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/ScrollFlip"
+else
+  swift build -c release
+  BINARY=.build/release/ScrollFlip
+fi
+cp "$BINARY" "$APP/Contents/MacOS/ScrollFlip"
 
 swift tools/make_icon.swift build/AppIcon.iconset >/dev/null
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf build/AppIcon.iconset
+
+# Sparkle (automatic updates) travels inside the app.
+mkdir -p "$APP/Contents/Frameworks"
+ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
+
+# Only release builds look for updates: they carry the address of the feed and the key that updates are checked against.
+UPDATE_KEYS=""
+if (( RELEASE )); then
+  UPDATE_KEYS="<key>SUFeedURL</key><string>https://github.com/arizakevin/scrollflip/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>Os2XfgFLhgd/UuCRWvxprsZ1OqIuX/XprCKQKj4lSa4=</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUScheduledCheckInterval</key><integer>86400</integer>"
+fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -40,14 +58,19 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHumanReadableCopyright</key><string>Made by Kevin Ariza at Chelone Labs</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
+  $UPDATE_KEYS
 </dict>
 </plist>
 PLIST
 
-if [[ "${1:-}" == "release" ]]; then
+if (( RELEASE )); then
   IDENTITY=$(security find-identity -p codesigning -v | awk -F'"' '/Developer ID Application/ {print $2; exit}')
   [[ -n "$IDENTITY" ]] || { echo "No Developer ID Application certificate in the keychain." >&2; exit 1; }
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  SPARKLE="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+  # Sparkle's own helpers first, then the framework, then the app around them.
+  for part in "$SPARKLE"/XPCServices/*.xpc "$SPARKLE/Autoupdate" "$SPARKLE/Updater.app" "$APP/Contents/Frameworks/Sparkle.framework" "$APP"; do
+    codesign --force --options runtime --timestamp --preserve-metadata=entitlements --sign "$IDENTITY" "$part"
+  done
   ditto -c -k --keepParent "$APP" build/ScrollFlip.zip
   xcrun notarytool submit build/ScrollFlip.zip --keychain-profile chelonelabs-notary --wait
   xcrun stapler staple "$APP"
@@ -55,6 +78,25 @@ if [[ "${1:-}" == "release" ]]; then
   rm build/ScrollFlip.zip
   ditto -c -k --keepParent "$APP" build/ScrollFlip.zip
   spctl --assess --type execute --verbose=2 "$APP"
+  # The update feed, signed with the Chelone Labs key in the login keychain. It goes on the GitHub release, next to the zip.
+  SIGNATURE=$(.build/artifacts/sparkle/Sparkle/bin/sign_update --account chelonelabs build/ScrollFlip.zip)
+  cat > build/appcast.xml <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>ScrollFlip</title>
+    <item>
+      <title>ScrollFlip $VERSION</title>
+      <pubDate>$(LC_ALL=en_US.UTF-8 date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>$BUILD</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/arizakevin/scrollflip/releases/tag/v$VERSION</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/arizakevin/scrollflip/releases/download/v$VERSION/ScrollFlip.zip" type="application/octet-stream" $SIGNATURE/>
+    </item>
+  </channel>
+</rss>
+XML
   # Homebrew cask for the shared tap, arizakevin/homebrew-tap (Casks/scrollflip.rb).
   cat > build/scrollflip.rb <<RUBY
 cask "scrollflip" do
@@ -71,6 +113,7 @@ cask "scrollflip" do
     strategy :github_latest
   end
 
+  auto_updates true
   depends_on macos: ">= :ventura"
 
   app "ScrollFlip.app"
@@ -80,14 +123,15 @@ cask "scrollflip" do
   zap trash: "~/Library/Preferences/com.chelonelabs.scrollflip.plist"
 end
 RUBY
-  echo "Release $VERSION ($BUILD): build/ScrollFlip.zip and build/scrollflip.rb"
+  rm -rf "$APP"
+  echo "Release $VERSION ($BUILD): build/ScrollFlip.zip, build/appcast.xml and build/scrollflip.rb"
   exit 0
 fi
 
 # A stable signing identity keeps the Accessibility grant across rebuilds;
 # an ad-hoc signature would make macOS ask again after every build.
 IDENTITY=$(security find-identity -p codesigning -v | awk -F'"' '/Apple Development/ {print $2; exit}')
-codesign --force --sign "${IDENTITY:--}" "$APP"
+codesign --force --deep --sign "${IDENTITY:--}" "$APP"
 echo "Built $APP (signed with ${IDENTITY:-ad-hoc})"
 
 if [[ "${1:-}" == "install" ]]; then

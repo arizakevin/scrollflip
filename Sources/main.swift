@@ -156,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // The welcome window explains Accessibility before macOS asks; later the icon and menu show it is missing.
         applySmartMode(prompt: false)
         refresh()
+        MainActor.assumeIsolated { Updater.shared.start() }
         if !UserDefaults.standard.bool(forKey: welcomedKey) { showWelcome() }
     }
 
@@ -207,6 +208,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             alert.informativeText = error.localizedDescription
             alert.runModal()
         }
+    }
+
+    @objc private func checkForUpdates() {
+        MainActor.assumeIsolated { Updater.shared.checkForUpdates() }
     }
 
     @objc private func reportProblem() {
@@ -345,7 +350,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(hint)
 
         menu.addItem(.separator())
-        for (title, action) in [("About ScrollFlip", #selector(showAbout)), ("Report a Problem", #selector(reportProblem))] {
+        var items = [("About ScrollFlip", #selector(showAbout)), ("Report a Problem", #selector(reportProblem))]
+        if MainActor.assumeIsolated({ Updater.shared.isAvailable }) { items.insert(("Check for Updates…", #selector(checkForUpdates)), at: 1) }
+        for (title, action) in items {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
             menu.addItem(item)
