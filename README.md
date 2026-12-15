@@ -26,7 +26,7 @@ Scrolling the mouse wheel separately needs Accessibility access. ScrollFlip asks
 
 ## Build it yourself
 
-You need the Xcode command line tools.
+You need Xcode 26 or later.
 
 ```bash
 ./build.sh install

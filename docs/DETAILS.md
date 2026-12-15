@@ -16,7 +16,7 @@
 
 After installing, open ScrollFlip from Finder or Spotlight, not from a terminal: an app started from a script can have its menu-bar icon blocked by Control Center.
 
-Needs the Xcode command line tools. The script signs with the first "Apple Development" identity in the keychain, so the Accessibility permission survives rebuilds; without one it signs ad-hoc and macOS asks again after every build.
+Needs Xcode 26 or later (the app icon, `Support/AppIcon.icon`, is made with Icon Composer). The script signs with the first "Apple Development" identity in the keychain, so the Accessibility permission survives rebuilds; without one it signs ad-hoc and macOS asks again after every build.
 
 ## Updates
 

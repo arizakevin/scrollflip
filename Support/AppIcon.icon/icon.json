@@ -1,0 +1,152 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.13333,0.70196,0.70980,1.00000",
+          "srgb:0.20000,0.18824,0.56078,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.07059,0.34902,0.37255,1.00000",
+          "srgb:0.08235,0.07451,0.24706,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "arrows",
+      "layers": [
+        {
+          "image-name": "up.svg",
+          "name": "up",
+          "glass": true,
+          "fill": "none"
+        },
+        {
+          "image-name": "down.svg",
+          "name": "down",
+          "glass": true,
+          "fill": "none"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "wheel",
+      "layers": [
+        {
+          "image-name": "ribs.svg",
+          "name": "ribs",
+          "glass": false,
+          "fill": "none"
+        },
+        {
+          "image-name": "wheel.svg",
+          "name": "wheel",
+          "glass": true,
+          "fill": "none"
+        },
+        {
+          "image-name": "slot.svg",
+          "name": "slot",
+          "glass": false,
+          "fill": "none"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "mouse",
+      "layers": [
+        {
+          "image-name": "mouse.svg",
+          "name": "mouse",
+          "glass": true,
+          "fill": "none"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.7
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "light",
+      "layers": [
+        {
+          "image-name": "mouse-shadow.svg",
+          "name": "mouse-shadow",
+          "glass": false,
+          "fill": "none"
+        },
+        {
+          "image-name": "light.svg",
+          "name": "light",
+          "glass": false,
+          "fill": "none"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
