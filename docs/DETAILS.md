@@ -1,0 +1,19 @@
+# ScrollFlip in detail
+
+## How it works
+
+- The system setting is changed through `setSwipeScrollDirection` in the private `PreferencePanesSupport` framework, the same call System Settings makes, so it applies at once. The preference `com.apple.swipescrolldirection` is written too.
+- macOS has a single setting for all devices. For mouse wheels, an event tap reverses scroll events that are not *continuous*. Trackpads and the Magic Mouse send continuous events; ordinary mouse wheels send stepped ones.
+- Limits: mice with smooth scrolling turned on (for example Logitech mice via Logi Options+) send continuous events and are treated like a trackpad. A future macOS release could remove the private function.
+
+## Logs
+
+```bash
+/usr/bin/log show --last 1h --predicate 'subsystem == "dev.local.ScrollFlip"'
+```
+
+## Building
+
+After installing, open ScrollFlip from Finder or Spotlight, not from a terminal: an app started from a script can have its menu-bar icon blocked by Control Center.
+
+Needs the Xcode command line tools. The script signs with the first "Apple Development" identity in the keychain, so the Accessibility permission survives rebuilds; without one it signs ad-hoc and macOS asks again after every build.
