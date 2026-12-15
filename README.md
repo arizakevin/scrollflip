@@ -11,6 +11,12 @@ Free and open source, for macOS 13 or later. No accounts and no analytics. [See 
 1. Download [ScrollFlip.zip](https://github.com/arizakevin/scrollflip/releases/latest/download/ScrollFlip.zip) and unzip it.
 2. Move ScrollFlip to your Applications folder and open it.
 
+Or with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask arizakevin/tap/scrollflip
+```
+
 ## Use
 
 - **Click** the icon to turn natural scrolling on or off.

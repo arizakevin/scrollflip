@@ -2,11 +2,11 @@
 # Builds ScrollFlip.app.
 #   ./build.sh           build only
 #   ./build.sh install   also copy it to /Applications (it does not open it)
-#   ./build.sh release   sign with Developer ID, notarize, and write build/ScrollFlip.zip
+#   ./build.sh release   sign with Developer ID, notarize, and write build/ScrollFlip.zip and the Homebrew cask
 set -euo pipefail
 cd "${0:A:h}"
 
-VERSION=1.0
+VERSION=1.0.0
 BUILD=1
 APP=build/ScrollFlip.app
 rm -rf "$APP"
@@ -55,7 +55,32 @@ if [[ "${1:-}" == "release" ]]; then
   rm build/ScrollFlip.zip
   ditto -c -k --keepParent "$APP" build/ScrollFlip.zip
   spctl --assess --type execute --verbose=2 "$APP"
-  echo "Release $VERSION ($BUILD): build/ScrollFlip.zip"
+  # Homebrew cask for the shared tap, arizakevin/homebrew-tap (Casks/scrollflip.rb).
+  cat > build/scrollflip.rb <<RUBY
+cask "scrollflip" do
+  version "$VERSION"
+  sha256 "$(shasum -a 256 build/ScrollFlip.zip | cut -d' ' -f1)"
+
+  url "https://github.com/arizakevin/scrollflip/releases/download/v#{version}/ScrollFlip.zip"
+  name "ScrollFlip"
+  desc "Natural scrolling for the trackpad, traditional for the mouse"
+  homepage "https://www.chelonelabs.xyz/tools/scrollflip"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: ">= :ventura"
+
+  app "ScrollFlip.app"
+
+  uninstall quit: "com.chelonelabs.scrollflip"
+
+  zap trash: "~/Library/Preferences/com.chelonelabs.scrollflip.plist"
+end
+RUBY
+  echo "Release $VERSION ($BUILD): build/ScrollFlip.zip and build/scrollflip.rb"
   exit 0
 fi
 

@@ -121,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private let welcomeModel = WelcomeModel()
     private var welcomeWindow: NSWindow?
     private var welcomeTimer: Timer?
+    private var aboutWindow: NSWindow?
     private let smartKey = "reverseMouseWheels"
     private let welcomedKey = "welcomeShown"
 
@@ -208,15 +209,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    private static let supportLinks = [
-        ("Star ScrollFlip on GitHub", "https://github.com/arizakevin/scrollflip"),
-        ("Sponsor on GitHub", "https://github.com/sponsors/arizakevin"),
-        ("Support My Work on Ko-fi", "https://ko-fi.com/kevinariza"),
-        ("Report a Problem", "https://github.com/arizakevin/scrollflip/issues"),
-    ]
+    @objc private func reportProblem() {
+        if let url = URL(string: About.repository + "/issues/new") { NSWorkspace.shared.open(url) }
+    }
 
-    @objc private func openSupportLink(_ sender: NSMenuItem) {
-        if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
+    @objc private func showAbout() {
+        if aboutWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: AboutView()))
+            window.title = "About ScrollFlip"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            aboutWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        aboutWindow?.makeKeyAndOrderFront(nil)
     }
 
     @objc private func openAccessibilitySettings() {
@@ -338,10 +345,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(hint)
 
         menu.addItem(.separator())
-        for (title, address) in Self.supportLinks {
-            let item = NSMenuItem(title: title, action: #selector(openSupportLink(_:)), keyEquivalent: "")
+        for (title, action) in [("About ScrollFlip", #selector(showAbout)), ("Report a Problem", #selector(reportProblem))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
-            item.representedObject = URL(string: address)
             menu.addItem(item)
         }
 

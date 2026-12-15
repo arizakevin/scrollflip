@@ -20,4 +20,4 @@ Needs the Xcode command line tools. The script signs with the first "Apple Devel
 
 ## Releasing
 
-`./build.sh release` signs with the Developer ID certificate, sends the app to Apple for notarization and writes `build/ScrollFlip.zip`. It needs a `notarytool` keychain profile named `chelonelabs-notary`. Raise `VERSION` and `BUILD` at the top of the script first.
+`./build.sh release` signs with the Developer ID certificate, sends the app to Apple for notarization and writes `build/ScrollFlip.zip`, plus the Homebrew cask `build/scrollflip.rb` for the `arizakevin/homebrew-tap` repository. Publish the zip as release `v` + `VERSION`; the cask downloads that exact file. It needs a `notarytool` keychain profile named `chelonelabs-notary`. Raise `VERSION` and `BUILD` at the top of the script first.
