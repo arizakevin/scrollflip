@@ -36,3 +36,8 @@ ScrollFlip is one switch, so it deliberately skips most of the shared [App patte
 After installing, open ScrollFlip from Finder or Spotlight, not from a terminal: an app started from a script can have its menu-bar icon blocked by Control Center.
 
 Needs the Xcode command line tools. The script signs with the first "Apple Development" identity in the keychain, so the Accessibility permission survives rebuilds; without one it signs ad-hoc and macOS asks again after every build.
+
+## Support
+
+ScrollFlip is free. If you like it, you can star this repository, [sponsor me on GitHub](https://github.com/sponsors/arizakevin) or
+[support my work on Ko-fi](https://ko-fi.com/kevinariza).

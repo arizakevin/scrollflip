@@ -195,6 +195,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private static let supportLinks = [
+        ("Star ScrollFlip on GitHub", "https://github.com/arizakevin/scrollflip"),
+        ("Sponsor on GitHub", "https://github.com/sponsors/arizakevin"),
+        ("Support My Work on Ko-fi", "https://ko-fi.com/kevinariza"),
+    ]
+
+    @objc private func openSupportLink(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
+    }
+
     @objc private func openAccessibilitySettings() {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
@@ -276,6 +286,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hint = NSMenuItem(title: "Click the icon to toggle natural scrolling", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(hint)
+
+        menu.addItem(.separator())
+        for (title, address) in Self.supportLinks {
+            let item = NSMenuItem(title: title, action: #selector(openSupportLink(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = URL(string: address)
+            menu.addItem(item)
+        }
 
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit ScrollFlip", action: #selector(NSApplication.terminate(_:)),
